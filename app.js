@@ -135,41 +135,43 @@ function flowIcon(name){
  return '📦';
 }
 function flowChart(x){
- const names=new Set([...Object.keys(x.raw),...Object.keys(x.totals)]);
- if(!names.size)return '<p class="hint">フローチャートに表示する工程がありません。</p>';
- const incoming={},outgoing={};
- x.edges.forEach(e=>{if(!names.has(e.from)||!names.has(e.to))return;(outgoing[e.from]??=[]).push(e.to);(incoming[e.to]??=[]).push(e.from)});
- const rank={},visiting=new Set();
- function getRank(n){
-  if(rank[n]!==undefined)return rank[n];
-  if(visiting.has(n))return 0;
-  visiting.add(n);
-  const parents=incoming[n]||[];
-  const r=parents.length?Math.max(...parents.map(getRank))+1:0;
-  visiting.delete(n);rank[n]=r;return r;
- }
- [...names].forEach(getRank);
- const layers=[];
- [...names].forEach(n=>{const r=rank[n]||0;(layers[r]??=[]).push(n)});
- layers.forEach(a=>a.sort((u,v)=>u.localeCompare(v,'ja')));
- const nodeW=190,nodeH=108,gapX=82,gapY=32,pad=28;
+ // tree is a pre-order list: keep every occurrence as its own node.
+ // The same material can therefore appear more than once when it is consumed
+ // at separate manufacturing stages (e.g. rods used by two different recipes).
+ const items=x.tree||[];
+ if(!items.length)return '<p class="hint">フローチャートに表示する工程がありません。</p>';
+ const stack=[],nodes=[],links=[];
+ items.forEach((t,i)=>{
+  const depth=Math.max(0,Number(t.depth)||0);
+  stack.length=depth;
+  const parent=depth>0?stack[depth-1]:null;
+  nodes.push({id:i,item:t.item,n:t.n,depth,raw:!!t.raw,recipe:t.recipe||null,parent});
+  stack[depth]=i;
+  if(parent!==null&&parent!==undefined)links.push({from:i,to:parent,qty:t.n});
+ });
+ const maxDepth=Math.max(...nodes.map(n=>n.depth),0);
+ const layers=Array.from({length:maxDepth+1},()=>[]);
+ nodes.forEach(n=>layers[maxDepth-n.depth].push(n));
+ const nodeW=190,nodeH=118,gapX=82,gapY=28,pad=28;
  const maxRows=Math.max(...layers.map(a=>a.length),1);
- const width=pad*2+layers.length*(nodeW)+(layers.length-1)*gapX;
+ const width=pad*2+layers.length*nodeW+(layers.length-1)*gapX;
  const height=pad*2+maxRows*(nodeH+gapY);
  const coords={};
- layers.forEach((arr,r)=>arr.forEach((n,i)=>coords[n]={x:pad+r*(nodeW+gapX),y:pad+i*(nodeH+gapY)}));
- const edges=x.edges.filter(e=>coords[e.from]&&coords[e.to]);
- const paths=edges.map(e=>{
-  const a=coords[e.from],b=coords[e.to],x1=a.x+nodeW,y1=a.y+nodeH/2,x2=b.x,y2=b.y+nodeH/2;
+ layers.forEach((arr,col)=>arr.forEach((n,row)=>{coords[n.id]={x:pad+col*(nodeW+gapX),y:pad+row*(nodeH+gapY)}}));
+ const paths=links.map(e=>{
+  const a=coords[e.from],b=coords[e.to];
+  const x1=a.x+nodeW,y1=a.y+nodeH/2,x2=b.x,y2=b.y+nodeH/2;
   const bend=Math.max(28,(x2-x1)*.48);
   return `<path class="flow-arrow" d="M ${x1} ${y1} C ${x1+bend} ${y1}, ${x2-bend} ${y2}, ${x2-8} ${y2}"/><path class="flow-arrowhead" d="M ${x2-9} ${y2-5} L ${x2} ${y2} L ${x2-9} ${y2+5} Z"/>`;
  }).join('');
- const cards=[...names].map(n=>{
-  const p=coords[n],isRaw=Object.prototype.hasOwnProperty.call(x.raw,n);
-  const qty=isRaw?x.raw[n]:(x.totals[n]||0);
-  const stage=isRaw?'採掘・採取':'製造';
-  return `<div class="flow-node" style="left:${p.x}px;top:${p.y}px"><div class="flow-icon">${flowIcon(n)}</div><div class="flow-name">${esc(n)}</div><div class="flow-qty">${fmt(qty)} 個/分</div><div class="flow-stage">${stage}</div></div>`;
+ const counts={};nodes.forEach(n=>counts[n.item]=(counts[n.item]||0)+1);
+ const seen={};
+ const cards=nodes.map(n=>{
+  const p=coords[n.id];seen[n.item]=(seen[n.item]||0)+1;
+  const occurrence=counts[n.item]>1?`<div class="flow-stage">使用箇所 ${seen[n.item]} / ${counts[n.item]}</div>`:'';
+  const stage=n.raw?'採掘・採取':(n.recipe?esc(n.recipe.machine):'製造');
+  return `<div class="flow-node" style="left:${p.x}px;top:${p.y}px"><div class="flow-icon">${flowIcon(n.item)}</div><div class="flow-name">${esc(n.item)}</div><div class="flow-qty">${fmt(n.n)} 個/分</div><div class="flow-stage">${stage}</div>${occurrence}</div>`;
  }).join('');
- return `<div class="flow-legend"><span>⛏️ 原材料</span><span>📦 中間素材・製品</span><span>→ 製造の流れ</span></div><p class="hint">左から右へ、原材料から完成品へ流れます。横にスクロールして全工程を確認できます。</p><div class="flow-scroll"><div class="flow-canvas" style="width:${width}px;height:${height}px"><svg class="flow-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${edges.length?edges:''}</svg>${cards}</div></div>`;
+ return `<div class="flow-legend"><span>⛏️ 原材料</span><span>📦 中間素材・製品</span><span>→ 製造の流れ</span></div><p class="hint">同じ素材を複数の工程で使う場合も、使用箇所ごとにカードを分けて必要量を表示します。左から右へ、原材料から完成品へ流れます。横にスクロールして全工程を確認できます。</p><div class="flow-scroll"><div class="flow-canvas" style="width:${width}px;height:${height}px"><svg class="flow-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${paths}</svg>${cards}</div></div>`;
 }
 function table(head,rows){if(!rows.length)return '<p class="hint">該当データはありません。</p>';return `<div class="tablewrap"><table><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map((v,i)=>`<td class="${i?'num':''}">${esc(String(v))}</td>`).join('')+'</tr>').join('')}</tbody></table></div>`}
