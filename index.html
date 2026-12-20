@@ -34,7 +34,7 @@ th{color:var(--muted);font-weight:600;background:#101b2a}td.num{text-align:right
 <header><h1>⚙ Satisfactory 生産計算機</h1><p>Steam版日本語データを使用・必要素材／設備／工程を逆算</p></header>
 <main class="wrap"><div class="layout">
 <section class="panel"><h2>生産条件</h2>
-<div class="field"><label for="product">作りたいアイテム</label><div class="product-picker"><input id="product" placeholder="例：強化鉄板" autocomplete="off" aria-autocomplete="list" aria-expanded="false"><button type="button" id="productToggle" class="product-toggle" aria-label="製品一覧を表示">▼</button><div id="productMenu" class="product-menu" role="listbox"></div></div></div>
+<div class="field"><label for="product">作りたいアイテム</label><div class="product-picker"><input id="product" placeholder="例：強化鉄板" autocomplete="off" aria-autocomplete="list" aria-expanded="false"><button type="button" id="productToggle" class="product-toggle" aria-label="製品一覧を表示">▼</button><div id="productMenu" class="product-menu" role="listbox"></div></div><datalist id="items"></datalist></div>
 <div class="field"><label for="amount">目標生産速度（個/分）</label><input id="amount" type="number" min="0.001" step="any" value="60"></div>
 <div class="field"><label for="recipe">最終製品のレシピ</label><select id="recipe"><option value="">製品を選択してください</option></select><div class="hint">同じ製品に複数レシピがある場合に選択できます。</div></div>
 <div class="field"><label for="clock">製造機械のクロック速度</label><div style="display:flex;gap:10px;align-items:center"><input id="clock" type="range" min="1" max="250" value="100"><strong id="clockval">100%</strong></div><div class="hint">全製造機械に一律適用。消費電力計算は含みません。</div></div>

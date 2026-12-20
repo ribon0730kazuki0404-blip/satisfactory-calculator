@@ -4,6 +4,7 @@ const fmt=n=>Number(n).toLocaleString('ja-JP',{maximumFractionDigits:3});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 fetch('data.json').then(r=>{if(!r.ok)throw Error('data.jsonを読み込めません');return r.json()}).then(d=>{
  DB=d;
+ const legacyList=$('items'); if(legacyList){legacyList.innerHTML='';d.items.forEach(n=>{const opt=document.createElement('option');opt.value=n;legacyList.appendChild(opt);});}
  setupProductPicker(d.items);
  $('product').addEventListener('input',()=>{updateRecipes();renderProductMenu();openProductMenu()});
  $('calc').addEventListener('click',calculate);
