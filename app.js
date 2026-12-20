@@ -70,7 +70,7 @@ function calculate(){
  if(!name||!qty||qty<=0){$('results').innerHTML='<div class="error">アイテム名と正の生産速度（個/分）を入力してください。</div>';return}
  const selected=$('recipe').value;
  const choices={};DB.recipes.forEach(r=>(choices[r.product]??=[]).push(r));
- const totals={},raw={},machines={},tree=[],active=new Set(),productionOrder=[],ordered=new Set();
+ const totals={},raw={},machines={},tree=[],edges=[],active=new Set(),productionOrder=[],ordered=new Set();
  function expand(item,n,depth,forcedId=null){
   if(depth>60)throw Error('工程が深すぎます：'+item);
   const opts=choices[item]||[];
@@ -87,22 +87,73 @@ function calculate(){
   machines[rec.machine]=(machines[rec.machine]||0)+machineCount;
   totals[item]=(totals[item]||0)+n;
   tree.push({item,n,depth,raw:false,recipe:rec,cycles});
-  for(const ing of rec.inputs)expand(ing.name,cycles*ing.qty,depth+1);
+  for(const ing of rec.inputs){const need=cycles*ing.qty;edges.push({from:ing.name,to:item,qty:need});expand(ing.name,need,depth+1);}
   active.delete(cycleKey);
   if(!ordered.has(item)){ordered.add(item);productionOrder.push(item)}
  }
  try{expand(name,qty,0,selected||null)}catch(e){$('results').innerHTML=`<div class="error">計算エラー：${esc(e.message)}</div>`;return}
- last={raw,totals,machines,tree,productionOrder,qty,clock};render(last);
+ last={raw,totals,machines,tree,edges,productionOrder,qty,clock};render(last);
 }
 function render(x){
  const raw=Object.entries(x.raw);
  const mids=x.productionOrder.map(n=>[n,(x.raw[n]||0)+(x.totals[n]||0)]);
  const html=`<div class="statgrid"><div class="stat"><small>目標生産速度</small><strong>${fmt(x.qty)} 個/分</strong></div><div class="stat"><small>原材料の種類</small><strong>${raw.length}</strong></div><div class="stat"><small>製造設備の種類</small><strong>${Object.keys(x.machines).length}</strong></div></div>
- <div class="tabs"><button class="tab active" data-tab="materials">必要素材</button><button class="tab" data-tab="machines">製造設備</button><button class="tab" data-tab="process">製造工程</button></div><div id="tabcontent">${materials(raw,mids)}</div>`;
+ <div class="tabs"><button class="tab active" data-tab="materials">必要素材</button><button class="tab" data-tab="machines">製造設備</button><button class="tab" data-tab="process">製造工程</button><button class="tab" data-tab="flow">フローチャート</button></div><div id="tabcontent">${materials(raw,mids)}</div>`;
  $('results').innerHTML=html;
- document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(z=>z.classList.toggle('active',z===b));$('tabcontent').innerHTML=b.dataset.tab==='materials'?materials(raw,mids):b.dataset.tab==='machines'?machineTable(x.machines):processTree(x.tree)});
+ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(z=>z.classList.toggle('active',z===b));$('tabcontent').innerHTML=b.dataset.tab==='materials'?materials(raw,mids):b.dataset.tab==='machines'?machineTable(x.machines):b.dataset.tab==='process'?processTree(x.tree):flowChart(x)});
 }
 function materials(raw,mid){return `<h3>必要素材・製造順（鉱石から完成品まで）</h3>${table(['順番','区分','アイテム','必要数量'],mid.map(([n,v],i)=>[i+1,(raw.some(([r])=>r===n)?'採掘・採取':'製造'),n,fmt(v)+' 個/分']))}`}
 function machineTable(m){return table(['製造設備','必要台数（理論値）','設置目安'],Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0],'ja')).map(([n,v])=>[n,fmt(v),Math.ceil(v-1e-10)+' 台']))}
 function processTree(t){return '<div>'+t.map(x=>`<div class="process" style="margin-left:${Math.min(x.depth,8)*8}px"><b>${esc(x.item)}</b> — ${fmt(x.n)} 個/分 ${x.raw?'<span class="tag">原材料</span>':`<span class="tag">${esc(x.recipe.machine)}</span><div class="hint">${esc(x.recipe.name)}${x.recipe.alternate?'【代替レシピ】':''}：${fmt(x.cycles)} サイクル</div>`}</div>`).join('')+'</div>'}
+function flowIcon(name){
+ const s=name.toLowerCase();
+ if(/鉱石|石炭|石灰岩|硫黄|ボーキサイト|ウラン|サム鉱石|鉄鉱石|銅鉱石/.test(name))return '⛏️';
+ if(/インゴット/.test(name))return '🪙';
+ if(/ネジ|ロッド|プレート|板|ビーム|パイプ|ワイヤー|ケーブル/.test(name))return '🔩';
+ if(/燃料|石油|ガス|ターボ/.test(name))return '🛢️';
+ if(/コンクリート|石英|結晶|シリカ/.test(name))return '💎';
+ if(/回路|コンピューター|基板|サーバー|AI/.test(name))return '💻';
+ if(/鋼|鉄|銅|アルミ/.test(name))return '⚙️';
+ if(/水|蒸気/.test(name))return '💧';
+ if(/ゴム|プラスチック/.test(name))return '🧪';
+ return '📦';
+}
+function flowChart(x){
+ const names=new Set([...Object.keys(x.raw),...Object.keys(x.totals)]);
+ if(!names.size)return '<p class="hint">フローチャートに表示する工程がありません。</p>';
+ const incoming={},outgoing={};
+ x.edges.forEach(e=>{if(!names.has(e.from)||!names.has(e.to))return;(outgoing[e.from]??=[]).push(e.to);(incoming[e.to]??=[]).push(e.from)});
+ const rank={},visiting=new Set();
+ function getRank(n){
+  if(rank[n]!==undefined)return rank[n];
+  if(visiting.has(n))return 0;
+  visiting.add(n);
+  const parents=incoming[n]||[];
+  const r=parents.length?Math.max(...parents.map(getRank))+1:0;
+  visiting.delete(n);rank[n]=r;return r;
+ }
+ [...names].forEach(getRank);
+ const layers=[];
+ [...names].forEach(n=>{const r=rank[n]||0;(layers[r]??=[]).push(n)});
+ layers.forEach(a=>a.sort((u,v)=>u.localeCompare(v,'ja')));
+ const nodeW=190,nodeH=108,gapX=82,gapY=32,pad=28;
+ const maxRows=Math.max(...layers.map(a=>a.length),1);
+ const width=pad*2+layers.length*(nodeW)+(layers.length-1)*gapX;
+ const height=pad*2+maxRows*(nodeH+gapY);
+ const coords={};
+ layers.forEach((arr,r)=>arr.forEach((n,i)=>coords[n]={x:pad+r*(nodeW+gapX),y:pad+i*(nodeH+gapY)}));
+ const edges=x.edges.filter(e=>coords[e.from]&&coords[e.to]);
+ const paths=edges.map(e=>{
+  const a=coords[e.from],b=coords[e.to],x1=a.x+nodeW,y1=a.y+nodeH/2,x2=b.x,y2=b.y+nodeH/2;
+  const bend=Math.max(28,(x2-x1)*.48);
+  return `<path class="flow-arrow" d="M ${x1} ${y1} C ${x1+bend} ${y1}, ${x2-bend} ${y2}, ${x2-8} ${y2}"/><path class="flow-arrowhead" d="M ${x2-9} ${y2-5} L ${x2} ${y2} L ${x2-9} ${y2+5} Z"/>`;
+ }).join('');
+ const cards=[...names].map(n=>{
+  const p=coords[n],isRaw=Object.prototype.hasOwnProperty.call(x.raw,n);
+  const qty=isRaw?x.raw[n]:(x.totals[n]||0);
+  const stage=isRaw?'採掘・採取':'製造';
+  return `<div class="flow-node" style="left:${p.x}px;top:${p.y}px"><div class="flow-icon">${flowIcon(n)}</div><div class="flow-name">${esc(n)}</div><div class="flow-qty">${fmt(qty)} 個/分</div><div class="flow-stage">${stage}</div></div>`;
+ }).join('');
+ return `<div class="flow-legend"><span>⛏️ 原材料</span><span>📦 中間素材・製品</span><span>→ 製造の流れ</span></div><p class="hint">左から右へ、原材料から完成品へ流れます。横にスクロールして全工程を確認できます。</p><div class="flow-scroll"><div class="flow-canvas" style="width:${width}px;height:${height}px"><svg class="flow-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${edges.length?edges:''}</svg>${cards}</div></div>`;
+}
 function table(head,rows){if(!rows.length)return '<p class="hint">該当データはありません。</p>';return `<div class="tablewrap"><table><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map((v,i)=>`<td class="${i?'num':''}">${esc(String(v))}</td>`).join('')+'</tr>').join('')}</tbody></table></div>`}
