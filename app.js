@@ -98,9 +98,25 @@ function render(x){
  const raw=Object.entries(x.raw);
  const mids=x.productionOrder.map(n=>[n,(x.raw[n]||0)+(x.totals[n]||0)]);
  const html=`<div class="statgrid"><div class="stat"><small>目標生産速度</small><strong>${fmt(x.qty)} 個/分</strong></div><div class="stat"><small>原材料の種類</small><strong>${raw.length}</strong></div><div class="stat"><small>製造設備の種類</small><strong>${Object.keys(x.machines).length}</strong></div></div>
- <div class="tabs"><button class="tab active" data-tab="materials">必要素材</button><button class="tab" data-tab="machines">製造設備</button><button class="tab" data-tab="process">製造工程</button><button class="tab" data-tab="flow">フローチャート</button></div><div id="tabcontent">${materials(raw,mids)}</div>`;
+ <div class="tabs" id="resultTabs">
+  <button type="button" class="tab active" data-tab="materials">必要素材</button>
+  <button type="button" class="tab" data-tab="machines">製造設備</button>
+  <button type="button" class="tab" data-tab="process">製造工程</button>
+  <button type="button" class="tab" data-tab="flow">フローチャート</button>
+ </div>
+ <div id="tabcontent">${materials(raw,mids)}</div>`;
  $('results').innerHTML=html;
- document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(z=>z.classList.toggle('active',z===b));$('tabcontent').innerHTML=b.dataset.tab==='materials'?materials(raw,mids):b.dataset.tab==='machines'?machineTable(x.machines):b.dataset.tab==='process'?processTree(x.tree):flowChart(x)});
+ const tabs=$('resultTabs');
+ tabs.querySelectorAll('.tab').forEach(b=>{
+  b.addEventListener('click',()=>{
+   tabs.querySelectorAll('.tab').forEach(z=>z.classList.toggle('active',z===b));
+   const content=b.dataset.tab==='materials'?materials(raw,mids):
+    b.dataset.tab==='machines'?machineTable(x.machines):
+    b.dataset.tab==='process'?processTree(x.tree):
+    flowChart(x);
+   $('tabcontent').innerHTML=content;
+  });
+ });
 }
 function materials(raw,mid){return `<h3>必要素材・製造順（鉱石から完成品まで）</h3>${table(['順番','区分','アイテム','必要数量'],mid.map(([n,v],i)=>[i+1,(raw.some(([r])=>r===n)?'採掘・採取':'製造'),n,fmt(v)+' 個/分']))}`}
 function machineTable(m){return table(['製造設備','必要台数（理論値）','設置目安'],Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0],'ja')).map(([n,v])=>[n,fmt(v),Math.ceil(v-1e-10)+' 台']))}
