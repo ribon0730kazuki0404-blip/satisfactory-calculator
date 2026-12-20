@@ -10,6 +10,15 @@ h1{margin:0;font-size:clamp(23px,4vw,34px)}header p{color:var(--muted);margin:5p
 .panel{background:linear-gradient(160deg,#18263a,#111c2c);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 12px 35px #0003}
 .panel h2{font-size:18px;margin:0 0 14px}.field{margin:13px 0}.field label{display:block;color:var(--muted);font-size:13px;margin-bottom:6px}
 input,select{width:100%;background:#0c1727;border:1px solid #34465d;color:var(--text);border-radius:9px;padding:11px;font:inherit}
+.product-picker{position:relative;display:flex;align-items:stretch}
+.product-picker input{padding-right:44px}
+.product-toggle{position:absolute;right:0;top:0;width:42px;height:100%;padding:0;background:transparent;color:var(--muted);border:0;border-radius:0 9px 9px 0;font-size:17px}
+.product-toggle:hover{background:#26364b;color:var(--text);filter:none}
+.product-menu{display:none;position:absolute;z-index:20;top:calc(100% + 5px);left:0;right:0;max-height:280px;overflow:auto;background:#101a29;border:1px solid #52647b;border-radius:10px;box-shadow:0 12px 28px #0009;padding:5px}
+.product-menu.open{display:block}
+.product-option{display:block;width:100%;text-align:left;background:transparent;color:var(--text);border:0;border-radius:7px;padding:9px 11px;font-size:14px;font-weight:500}
+.product-option:hover,.product-option:focus{background:#2a3c53;color:white;filter:none;outline:none}
+.product-empty{padding:12px;color:var(--muted);font-size:13px}
 input:focus,select:focus{outline:2px solid #d99437}button{border:0;border-radius:10px;background:var(--accent);color:#201608;font-weight:800;padding:12px 16px;cursor:pointer;width:100%;font:inherit}
 button:hover{filter:brightness(1.08)}.hint{font-size:12px;color:var(--muted)}.statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
 .stat{background:#0c1727;border:1px solid var(--line);padding:12px;border-radius:12px}.stat small{display:block;color:var(--muted)}.stat strong{font-size:21px}
@@ -25,7 +34,7 @@ th{color:var(--muted);font-weight:600;background:#101b2a}td.num{text-align:right
 <header><h1>⚙ Satisfactory 生産計算機</h1><p>Steam版日本語データを使用・必要素材／設備／工程を逆算</p></header>
 <main class="wrap"><div class="layout">
 <section class="panel"><h2>生産条件</h2>
-<div class="field"><label for="product">作りたいアイテム</label><input id="product" list="items" placeholder="例：強化鉄板" autocomplete="off"><datalist id="items"></datalist></div>
+<div class="field"><label for="product">作りたいアイテム</label><div class="product-picker"><input id="product" placeholder="例：強化鉄板" autocomplete="off" aria-autocomplete="list" aria-expanded="false"><button type="button" id="productToggle" class="product-toggle" aria-label="製品一覧を表示">▼</button><div id="productMenu" class="product-menu" role="listbox"></div></div></div>
 <div class="field"><label for="amount">目標生産速度（個/分）</label><input id="amount" type="number" min="0.001" step="any" value="60"></div>
 <div class="field"><label for="recipe">最終製品のレシピ</label><select id="recipe"><option value="">製品を選択してください</option></select><div class="hint">同じ製品に複数レシピがある場合に選択できます。</div></div>
 <div class="field"><label for="clock">製造機械のクロック速度</label><div style="display:flex;gap:10px;align-items:center"><input id="clock" type="range" min="1" max="250" value="100"><strong id="clockval">100%</strong></div><div class="hint">全製造機械に一律適用。消費電力計算は含みません。</div></div>
