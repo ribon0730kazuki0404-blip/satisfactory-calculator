@@ -31,3 +31,14 @@ header a,#atlas a{color:#ffc574}
 #atlas #pinList{display:flex;flex-wrap:wrap;gap:5px}
 #atlas #pinList button{max-width:100%;overflow-wrap:anywhere}
 #atlas .zoom button:hover{color:#ffc574}
+
+#world{position:relative;overflow:hidden;touch-action:none;user-select:none;isolation:isolate;border-radius:11px}
+#world .mapItem,#atlas .resourcePair a{display:block;width:24px;height:24px;line-height:0;border-radius:50%;background:var(--resource)}
+#world .mapItem{position:absolute;left:0;top:0;cursor:pointer;touch-action:none}
+#world .mapItem:has([data-thgl-icon]),#atlas .resourcePair a:has([data-thgl-icon]){background:radial-gradient(circle,#26374b 42%,var(--resource) 72%)}
+#atlas .resourcePair{display:inline-flex;align-items:center;gap:3px;padding:2px 3px 2px 6px;border:1px solid #364961;border-radius:10px;background:#142338}
+#atlas .resourcePair button{border:0;background:transparent}
+#atlas .resourcePair button:hover,#atlas .resourcePair button[aria-pressed=true]{background:#ffb348;color:#142035}
+#atlas .zoom{z-index:3}
+#atlas output{z-index:3}
+#world .mapItem[hidden]{display:none}
