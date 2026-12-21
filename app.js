@@ -6,6 +6,7 @@ fetch('data.json')
  .then(r=>{if(!r.ok)throw Error('data.jsonを読み込めません（HTTP '+r.status+'）');return r.json()})
  .then(d=>{
   DB=d;
+  buildItemIconMap(d);
   setupProductPicker(d.items||[]);
   $('product').addEventListener('input',()=>{updateRecipes();if($('productMenu').classList.contains('open'))renderProductMenu()});
   $('product').addEventListener('focus',()=>openProductMenu());
@@ -115,12 +116,35 @@ function render(x){
     b.dataset.tab==='process'?processTree(x.tree):
     flowChart(x);
    $('tabcontent').innerHTML=content;
+   $('tabcontent').querySelectorAll('.flow-icon img').forEach(img=>{
+    img.addEventListener('error',()=>{
+     const holder=img.parentElement;
+     if(holder&&!holder.querySelector('.icon-fallback'))holder.innerHTML=`<span class="icon-fallback">${flowIcon(img.alt)}</span>`;
+    },{once:true});
+   });
   });
  });
 }
 function materials(raw,mid){return `<h3>必要素材・製造順（鉱石から完成品まで）</h3>${table(['順番','区分','アイテム','必要数量'],mid.map(([n,v],i)=>[i+1,(raw.some(([r])=>r===n)?'採掘・採取':'製造'),n,fmt(v)+' 個/分']))}`}
 function machineTable(m){return table(['製造設備','必要台数（理論値）','設置目安'],Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0],'ja')).map(([n,v])=>[n,fmt(v),Math.ceil(v-1e-10)+' 台']))}
 function processTree(t){return '<div>'+t.map(x=>`<div class="process" style="margin-left:${Math.min(x.depth,8)*8}px"><b>${esc(x.item)}</b> — ${fmt(x.n)} 個/分 ${x.raw?'<span class="tag">原材料</span>':`<span class="tag">${esc(x.recipe.machine)}</span><div class="hint">${esc(x.recipe.name)}${x.recipe.alternate?'【代替レシピ】':''}：${fmt(x.cycles)} サイクル</div>`}</div>`).join('')+'</div>'}
+// アイテム名からゲーム内アイコンのクラスIDを引けるようにする。
+const itemIconIds=new Map();
+function buildItemIconMap(db){
+ itemIconIds.clear();
+ (db.recipes||[]).forEach(r=>{
+  if(r.productId)itemIconIds.set(r.product,r.productId);
+  (r.inputs||[]).forEach(i=>{if(i.id&&i.name&&!itemIconIds.has(i.name))itemIconIds.set(i.name,i.id)});
+  (r.outputs||[]).forEach(o=>{if(o.id&&o.name&&!itemIconIds.has(o.name))itemIconIds.set(o.name,o.id)});
+ });
+}
+function flowIconMarkup(name){
+ const id=itemIconIds.get(name);
+ if(!id)return `<span class="icon-fallback">${flowIcon(name)}</span>`;
+ const classId=id.endsWith('_C')?id:id+'_C';
+ const url=`https://raw.githubusercontent.com/Albis0/ficsit_planner/main/public/icons/${encodeURIComponent(classId)}.webp`;
+ return `<img src="${url}" alt="${esc(name)}" loading="lazy" referrerpolicy="no-referrer">`;
+}
 function flowIcon(name){
  const s=name.toLowerCase();
  if(/鉱石|石炭|石灰岩|硫黄|ボーキサイト|ウラン|サム鉱石|鉄鉱石|銅鉱石/.test(name))return '⛏️';
@@ -173,7 +197,7 @@ function flowChart(x){
   const p=coords[n.id],idx=occurrence[n.id],total=counts[n.item];
   const repeated=total>1?`<div class="flow-stage">使用箇所 ${idx} / ${total}</div>`:'';
   const stage=n.raw?'採掘・採取':(n.recipe?esc(n.recipe.machine):'製造');
-  return `<div class="flow-node" data-node-id="${n.id}" style="left:${p.x}px;top:${p.y}px"><div class="flow-icon">${flowIcon(n.item)}</div><div class="flow-name">${esc(n.item)}</div><div class="flow-qty">${fmt(n.n)} 個/分</div><div class="flow-stage">${stage}</div>${repeated}</div>`;
+  return `<div class="flow-node" data-node-id="${n.id}" style="left:${p.x}px;top:${p.y}px"><div class="flow-icon">${flowIconMarkup(n.item)}</div><div class="flow-name">${esc(n.item)}</div><div class="flow-qty">${fmt(n.n)} 個/分</div><div class="flow-stage">${stage}</div>${repeated}</div>`;
  }).join('');
  return `<div class="flow-legend"><span>⛏️ 原材料</span><span>📦 中間素材・製品</span><span>→ 製造の流れ</span></div><p class="hint">同じ素材が複数の製造工程で使われる場合、工程ごとに別カードで表示します。各カードの数量はその工程だけで消費する量です。</p><div class="flow-scroll"><div class="flow-canvas" style="width:${width}px;height:${height}px"><svg class="flow-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${paths}</svg>${cards}</div></div>`;
 }
