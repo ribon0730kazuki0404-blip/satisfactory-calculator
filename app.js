@@ -66,6 +66,7 @@ function updateRecipes(){
  list.forEach((r,i)=>sel.add(new Option(`${r.name}${r.alternate?'【代替】':''} — ${r.machine} / ${r.seconds}秒`,r.id)));
 }
 function calculate(){
+ window.dispatchEvent(new CustomEvent('plan',{detail:null}));
  if(!DB)return;
  const name=$('product').value.trim(),qty=Number($('amount').value),clock=Number($('clock').value)/100;
  if(!name||!qty||qty<=0){$('results').innerHTML='<div class="error">アイテム名と正の生産速度（個/分）を入力してください。</div>';return}
@@ -93,7 +94,7 @@ function calculate(){
   if(!ordered.has(item)){ordered.add(item);productionOrder.push(item)}
  }
  try{expand(name,qty,0,selected||null)}catch(e){$('results').innerHTML=`<div class="error">計算エラー：${esc(e.message)}</div>`;return}
- last={raw,totals,machines,tree,edges,productionOrder,qty,clock};render(last);
+ last={raw,totals,machines,tree,edges,productionOrder,qty,clock};render(last);window.dispatchEvent(new CustomEvent('plan',{detail:last}));
 }
 function render(x){
  const raw=Object.entries(x.raw);
