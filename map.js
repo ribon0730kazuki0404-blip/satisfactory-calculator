@@ -15,18 +15,59 @@ root.innerHTML=`<h2>資源マップ <small id="countNodes"></small></h2>
 <label>採鉱機<select id="miner"><option value="60">Mk.1</option><option value="120">Mk.2</option><option value="240">Mk.3</option></select></label>
 <label>採掘クロック（%）<input type="number" min="1" max="250" value="100" step="any" id="speed"></label></div>
 <div class="totals" aria-live="polite"></div>
+<div class="tools" role="group" aria-label="マップの表示切り替え"><button id="terrainTab" aria-pressed="true">地形マップ</button><button id="planTab" aria-pressed="false">採掘計画</button><span id="terrainHint">地点の選択・マーカー保存は採掘計画へ</span></div>
+<div id="terrainPanel">
+<iframe id="terrainFrame" title="Satisfactory ワールド地形マップ（TH.GL）" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<p class="credit"><a id="terrainLink" href="https://satisfactory.th.gl/ja/maps/World" target="_blank" rel="noopener">Satisfactory Interactive Map</a> by <a href="https://www.th.gl/" target="_blank" rel="noopener">The Hidden Gaming Lair (TH.GL)</a></p>
+<div class="notes" id="terrainNote"></div></div>
+<div id="plannerPanel" hidden>
 <div class="tools"><button id="pin" aria-pressed="false">＋ マーカー設置</button><button id="resetNodes">選択を解除</button><strong id="chosen"></strong></div>
 <div class="viewport"><canvas id="world" aria-label="資源マップ。ノードをタップして採掘対象を選択"></canvas><div class="zoom"><button id="larger" aria-label="拡大">＋</button><button id="smaller" aria-label="縮小">−</button><button id="homeView">全体</button></div><output id="coords">X / Y（m）</output></div>
 <div id="focusNode" aria-live="polite">ノードをタップで選択・解除。ドラッグで移動、ホイール・ピンチで拡大。</div>
-<div class="legend"></div><div id="pinList"></div>
+<div id="pinList"></div>
 <details><summary id="mediaState">座標グリッド表示 ｜ ローカル画像を読み込む</summary>
-<p class="notes">抽出済みの Map_0-0.png ～ Map_1-1.png の4枚と資源アイコンをまとめて選択してください。画像はこのタブ内だけで使用します。</p><input id="media" type="file" multiple accept="image/png"></details>
+<p class="notes">抽出済みの Map_0-0.png ～ Map_1-1.png の4枚と資源アイコンをまとめて選択してください。画像はこのタブ内だけで使用します。</p><input id="media" type="file" multiple accept="image/png"></details></div><div class="legend"></div>
 <div class="notes">選択中の全地点に同じクロックを適用。資源井は各衛星、原油は原油抽出機で計算します。水は資源井のみ。搬送上限・副産物の再利用は計算外です。マーカーはこのブラウザーに保存されます。<br>Steam 1.2.6 実測データ ｜ 抽出・照合 <a href="https://github.com/dberlin/SatisfactorySolver/tree/7799107d5a83364c78e696b326d6f43f04bfe400/tools/extract_resource_nodes">SatisfactorySolver</a>（<a href="solver-license.txt">BSD 3-Clause</a>）｜ Satisfactory © Coffee Stain Studios</div>`;
 const canvas=el('world'),ctx=canvas.getContext('2d'),kind=el('kind'),grade=el('grade'),speed=el('speed'),chosen=new Set(),images=[],key='satisfactory.pins.v1';
 let pins=[],placing=false,need=[],visible=[],w,h,cx=503,cy=0,zoom=1,hover=-1;
 try{pins=JSON.parse(localStorage.getItem(key)||'[]').filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&typeof p.label==='string')}catch{pins=[]}
 names.forEach((n,i)=>{kind.add(new Option(n,i));let b=document.createElement('button');b.innerHTML='<i style="background:'+colors[i]+'"></i>'+n;b.onclick=()=>{kind.value=+kind.value===i?-1:i;update()};root.querySelector('.legend').append(b)});
 purity.forEach((p,i)=>grade.add(new Option(p,i)));
+// TH.GL supports initial filters via URL parameters. Its iframe owns its interactions.
+const mapBase='https://satisfactory.th.gl/ja/',frame=el('terrainFrame');
+const codes=['LiquidOil','Water','NitrogenGas','OreIron','Coal','OreCopper','Stone','RawQuartz','SAM','OreBauxite','OreGold','Sulfur','OreUranium'];
+let terrain=true,previous='',timer;
+function syncTerrain(){
+ if(!terrain)return;
+ const ids=new Set();
+ let wells=false;
+ for(const i of visible){
+  const [t,p,well]=nodes[i];
+  if(well)wells=true;
+  ids.add(codes[t]+(well?'_Well':['_RP_Inpure','','_RP_Pure'][p]));
+ }
+ const types=[...ids].sort().join(',');
+ el('terrainNote').textContent=(!types?(+kind.value===-2?'必要資源がないため、地形のみ表示します。':'条件に合う地点はありません。'):wells?'資源井は地形上では井戸単位です。衛星の純度・地点は採掘計画で確認できます。':'アイコンで詳細を確認できます。')+' 絞り込みの変更時は地形の表示位置がリセットされます。';
+ clearTimeout(timer);
+ if(types===previous&&frame.hasAttribute('src'))return;
+ timer=setTimeout(()=>{
+  const suffix='maps/World?types='+(types||'none');
+  frame.src=mapBase+'embed/'+suffix;
+  el('terrainLink').href=mapBase+suffix;
+  previous=types;
+ },120)
+}
+function view(showTerrain){
+ terrain=showTerrain;
+ el('terrainPanel').hidden=!terrain;
+ el('plannerPanel').hidden=terrain;
+ el('terrainHint').hidden=!terrain;
+ el('terrainTab').setAttribute('aria-pressed',terrain);
+ el('planTab').setAttribute('aria-pressed',!terrain);
+ if(terrain)syncTerrain();else clearTimeout(timer)
+}
+el('terrainTab').onclick=()=>view(true);
+el('planTab').onclick=()=>view(false);
 function unit(t){return t<3?'m³':'個'}
 function rate([t,p,well]){return (well?60:t===0?120:+el('miner').value)*[.5,1,2][p]*Number(speed.value)/100}
 refresh=()=>{
@@ -43,6 +84,7 @@ refresh=()=>{
 };
 function update(){
  visible=[];nodes.forEach(([t,p],i)=>{if((+kind.value===-1||+kind.value===t||(+kind.value===-2&&need[t]))&&(+grade.value===-1||+grade.value===p))visible.push(i)});
+ syncTerrain();
  el('countNodes').textContent=visible.length+' / '+nodes.length+' 地点';
  el('chosen').textContent=chosen.size+' 地点を選択中';
  let have=names.map(()=>0),ok=speed.value&&speed.validity.valid;
@@ -136,6 +178,7 @@ async function media(entries){
 }
 el('media').onchange=e=>media([...e.target.files].filter(f=>files.includes(f.name.replace(/\.png$/i,''))).map(f=>[f.name,URL.createObjectURL(f)]));
 if(window.offlineImages)media(Object.entries(window.offlineImages));
+if(window.offlineImages)view(false);
 list();refresh()
 }
 })();

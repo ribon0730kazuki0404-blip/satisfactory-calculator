@@ -24,3 +24,10 @@ header a,#atlas a{color:#ffc574}
 #atlas td,#atlas th{padding:8px}
 @media(max-width:600px){#atlas{padding:10px}#atlas canvas{height:470px}#atlas td,#atlas th{font-size:12px;padding:6px 4px}#atlas .tools{gap:5px}#atlas label{min-width:42%}}
 .layout>.panel{min-width:0}.flow-scroll{max-width:100%}.stat{overflow-wrap:anywhere}
+
+#terrainFrame{display:block;width:100%;height:clamp(430px,70vh,820px);border:none;border-radius:12px;background:#081522}
+#atlas .credit{margin:8px 0;font-size:13px;color:#d6e4f5}
+#terrainHint{font-size:12px;color:#b5c6da;align-self:center}
+#atlas [hidden]{display:none!important}
+#atlas #terrainTab,#atlas #planTab{min-width:110px}
+@media(max-width:600px){#terrainFrame{height:clamp(390px,62vh,580px)}#atlas #terrainTab,#atlas #planTab{flex:1}#terrainHint{width:100%}}
