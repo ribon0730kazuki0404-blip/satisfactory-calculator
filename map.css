@@ -65,3 +65,66 @@ header a,#atlas a{color:#ffc574}
 #atlas #nodeSize{width:auto;min-height:36px;margin:0;padding:6px 10px}
 #atlas #spaceNodes{width:17px;height:17px;min-height:0;margin:0;accent-color:#ffc574}
 #atlas .nodeOptions label:last-child{min-height:36px;cursor:pointer}
+
+#atlas .mapBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+#atlas .mapBar h2{margin:0 auto 0 0;flex-wrap:wrap;gap:5px 10px}
+#atlas .mapBar button{margin:0;font-weight:650}
+#atlas #toggleMapTools{display:none}
+#atlas #fullMap,#atlas #saveMarker{background:#ffba55;color:#142035}
+#markerDialog{width:min(90vw,360px);border:1px solid #526c8a;border-radius:16px;background:#142338;color:white;padding:20px}
+#markerDialog::backdrop{background:#020b18a8}
+#markerDialog .tools{justify-content:flex-end}
+#atlas #markerText{font-size:16px}
+html.mapOpen,html.mapOpen body{overflow:hidden;overscroll-behavior:none}
+#atlas.expanded{
+ position:fixed;inset:0;z-index:100000;width:100%;height:100%;height:100dvh;
+ box-sizing:border-box;margin:0;border:0;border-radius:0;background:#091523;
+ padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+ display:grid;gap:6px 10px;grid-template-columns:minmax(0,1fr) min(36vw,360px);
+ grid-template-rows:auto auto minmax(0,1fr) auto auto;
+ grid-template-areas:"bar bar" "key panel" "map panel" "info panel" "credit panel";overflow:hidden
+}
+#atlas.expanded.panelClosed{grid-template-columns:minmax(0,1fr);grid-template-areas:"bar" "key" "map" "info" "credit"}
+#atlas.expanded .mapBar{grid-area:bar;flex-wrap:nowrap;margin:0;gap:6px}
+#atlas.expanded #toggleMapTools{display:block}
+#atlas.expanded .purityKey{grid-area:key}
+#atlas.expanded #mapTools{grid-area:panel;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:4px 12px 14px;background:#122135;border:1px solid #2c425a;border-radius:12px}
+#atlas.expanded #mapTools>.tools:first-child{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:4px 0 8px;gap:6px 9px}
+#atlas.expanded #mapTools label{min-width:0}
+#atlas.expanded #mapTools select,#atlas.expanded #mapTools input:not([type=checkbox]){font-size:16px;padding:6px;min-height:40px}
+#atlas.expanded #mapTools th,#atlas.expanded #mapTools td{font-size:12px;padding:6px 3px}
+#atlas.expanded #mapTools .totals{font-size:13px}
+#atlas.expanded #mapTools .nodeOptions{gap:4px}
+#atlas.expanded #mapTools .nodeOptions label{flex-basis:100%}
+#atlas.expanded.panelClosed #mapTools,#atlas.expanded>.notes,#atlas.expanded>.mapTip,#atlas.expanded>details{display:none}
+#atlas.expanded .viewport{grid-area:map;min-height:0;min-width:0}
+#atlas.expanded #world,#atlas.expanded canvas{width:100%;height:100%}
+#atlas.expanded .zoom{position:absolute;top:6px;left:6px;display:grid;gap:3px}
+#atlas.expanded .zoom button{margin:0;min-width:42px;padding:5px}
+#atlas.expanded output{bottom:5px}
+#atlas.expanded #focusNode{grid-area:info;min-height:0;padding:0;font-size:13px;line-height:18px;height:36px;overflow:auto}
+#atlas.expanded .credit{grid-area:credit;margin:0;font-size:11px;line-height:14px}
+@media(max-width:900px),(max-height:540px){
+ #atlas.expanded .mapBar h2{font-size:15px}
+ #atlas.expanded .mapBar button{font-size:12px;padding:6px;min-height:40px}
+ #atlas.expanded #countNodes{font-size:11px}
+}
+@media(max-width:740px) and (orientation:portrait){
+ #atlas.expanded{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto min(34dvh,300px) auto;grid-template-areas:"bar" "key" "map" "info" "panel" "credit"}
+ #atlas.expanded.panelClosed{grid-template-rows:auto auto minmax(0,1fr) auto auto}
+ #atlas.expanded #mapTools{padding:4px 9px 12px}
+ #atlas.expanded #focusNode{font-size:12px}
+}
+@media(max-width:640px),(max-height:460px){
+ #atlas.expanded .mapBar h2{display:none}
+ #atlas.expanded .mapBar{justify-content:space-between;gap:3px}
+ #atlas.expanded .mapBar button{flex:auto;padding:4px 2px;font-size:12px}
+ #atlas.expanded .purityKey{font-size:11px;gap:6px}
+ #atlas.expanded .credit{font-size:10px;line-height:12px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ #atlas.expanded{gap:3px 6px;padding-block:4px}
+ #atlas.expanded #focusNode{font-size:11px;height:16px;line-height:16px}
+ #atlas.expanded #mapTools{padding:3px 6px}
+ #atlas.expanded #mapTools select,#atlas.expanded #mapTools input:not([type=checkbox]){font-size:14px}
+}

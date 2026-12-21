@@ -9,20 +9,21 @@ const files=['LiquidOil_Pipe_512','LiquidWater_Pipe_256','IconDesc_NitrogenGas_2
 const purity=['低純度','普通','高純度'],fmt=n=>Number(n.toFixed(3)).toLocaleString('ja-JP');
 (window.offlineNodes?Promise.resolve(window.offlineNodes):fetch('nodes.json').then(r=>r.json())).then(start).catch(e=>{root.textContent='マップを読み込めませんでした。再読み込みしてください。';console.error(e)});
 function start(nodes){
-root.innerHTML=`<h2>資源マップ <small id="countNodes"></small></h2>
+root.innerHTML=`<div class="mapBar"><h2>資源マップ <small id="countNodes"></small></h2><button id="toggleMapTools" aria-controls="mapTools" aria-expanded="true">設定を閉じる</button><button id="fullMap" aria-pressed="false">⛶ 全画面</button></div>
+<div id="mapTools">
 <div class="tools"><label>資源<select id="kind"><option value="-1">すべての資源</option><option value="-2">必要な資源のみ</option></select></label>
 <label>純度<select id="grade"><option value="-1">すべての純度</option></select></label>
 <label>採鉱機<select id="miner"><option value="60">Mk.1</option><option value="120">Mk.2</option><option value="240">Mk.3</option></select></label>
 <label>採掘クロック（%）<input type="number" min="1" max="250" value="100" step="any" id="speed"></label></div>
 <div class="totals" aria-live="polite"></div>
-<div class="tools"><button id="pin" aria-pressed="false">＋ マーカー設置</button><button id="resetNodes">選択を解除</button><strong id="chosen"></strong></div>
+<div class="tools" id="nodeActions"><button id="pin" aria-pressed="false">＋ マーカー設置</button><button id="resetNodes">選択を解除</button><strong id="chosen"></strong></div>
 <div class="nodeOptions"><label>アイコンサイズ<select id="nodeSize"><option value="0.82">小さめ</option><option value="1" selected>標準</option><option value="1.2">大きめ</option></select></label><label><input id="spaceNodes" type="checkbox" checked>密集したアイコンを少し離す</label></div>
-<div class="purityKey"><span><i></i>低純度</span><span><i></i>普通</span><span><i></i>高純度</span><span>✓ 選択中</span><b id="scaleReadout"></b></div>
+</div><div class="purityKey"><span><i></i>低純度</span><span><i></i>普通</span><span><i></i>高純度</span><span>✓ 選択中</span><b id="scaleReadout"></b></div>
 <div class="mapTip">アイコンの輪は純度を示します。密集地は拡大すると選びやすくなります。</div>
 <div class="viewport"><div id="world"><canvas id="land" aria-label="資源マップ。ノードをタップして採掘対象を選択"></canvas></div><div class="zoom"><button id="larger" aria-label="拡大">＋</button><button id="smaller" aria-label="縮小">−</button><button id="homeView">全体</button></div><output id="coords">X / Y（m）</output></div>
 <div class="credit">Map rendered by <a href="https://ficsit-atlas.com/" target="_blank" rel="noopener">FICSIT Atlas</a> · アイコンと詳細 <a href="https://satisfactory.th.gl/ja/" target="_blank" rel="noopener">TH.GL</a> · Satisfactory © Coffee Stain Studios <span id="loadStatus">地形を読み込み中…</span></div>
 <div id="focusNode" aria-live="polite">タップで選択・解除。ドラッグで移動、ホイール・ピンチで拡大。下のアイコンから資源の詳細を開けます。</div>
-<div class="legend"></div><div id="pinList"></div>
+<dialog id="markerDialog" aria-labelledby="markerTitle"><form method="dialog"><label id="markerTitle" for="markerText">マーカー名</label><input id="markerText" maxlength="40" required autofocus><div class="tools"><button value="cancel" formnovalidate>キャンセル</button><button value="save" id="saveMarker">保存</button></div></form></dialog><div class="legend"></div><div id="pinList"></div>
 <details><summary id="mediaState">表示のカスタマイズ（任意）</summary>
 <p class="notes">手元の画像に変更する場合のみ、抽出済みの Map_0-0.png ～ Map_1-1.png の4枚と資源アイコンをまとめて選択してください。画像はこのタブ内だけで使用します。</p><input id="media" type="file" multiple accept="image/png"></details>
 <div class="notes">選択中の全地点に同じクロックを適用。資源井は各衛星、原油は原油抽出機で計算します。水は資源井のみ。搬送上限・副産物の再利用は計算外です。マーカーはこのブラウザーに保存されます。<br>Steam 1.2.6 実測データ ｜ 抽出・照合 <a href="https://github.com/dberlin/SatisfactorySolver/tree/7799107d5a83364c78e696b326d6f43f04bfe400/tools/extract_resource_nodes">SatisfactorySolver</a>（<a href="solver-license.txt">BSD 3-Clause</a>）｜ Satisfactory © Coffee Stain Studios</div>`;
@@ -215,7 +216,63 @@ function list(){
  pins.forEach((p,i)=>{let b=document.createElement('button'),del=document.createElement('button');b.textContent='⚑ '+p.label+' ('+p.x+', '+p.y+')';b.onclick=()=>{zoom=6;move(p.x,p.y)};del.textContent='削除';del.onclick=()=>{pins.splice(i,1);save()};box.append(b,del)})
 }
 function save(){try{localStorage.setItem(key,JSON.stringify(pins))}catch{el('focusNode').textContent='ブラウザーの保存領域を使用できません。'}list();draw()}
-el('pin').onclick=()=>{placing=!placing;el('pin').setAttribute('aria-pressed',placing);el('pin').textContent=placing?'設置をキャンセル':'＋ マーカー設置';el('focusNode').textContent=placing?'設置する位置を地図上でタップしてください。':'ノードをタップで選択・解除。'};
+el('pin').onclick=()=>{placing=!placing;el('pin').setAttribute('aria-pressed',placing);el('pin').textContent=placing?(expanded?'取消':'設置をキャンセル'):'＋ マーカー設置';el('focusNode').textContent=placing?'設置する位置を地図上でタップしてください。':'ノードをタップで選択・解除。'};
+// Keep the whole document in the browser's fullscreen layer so TH.GL tooltips remain available.
+const page=document.documentElement,fullButton=el('fullMap'),panelButton=el('toggleMapTools');
+const side=el('mapTools'),pinButton=el('pin'),pinList=el('pinList'),legend=root.querySelector('.legend');
+const dialog=el('markerDialog'),markerText=el('markerText');
+let expanded=false,nativeMap=false,savedScroll=0,pendingPin=null;
+function showTools(open){
+ root.classList.toggle('panelClosed',!open);
+ panelButton.setAttribute('aria-expanded',String(open));
+ panelButton.textContent=open?'設定を閉じる':'絞込・採掘';
+}
+function setExpanded(active){
+ if(expanded===active)return;
+ expanded=active;
+ if(active)savedScroll=window.scrollY;
+ root.classList.toggle('expanded',active);
+ page.classList.toggle('mapOpen',active);
+ for(const node of document.querySelectorAll('body>header,main>.layout,main>.footer'))node.inert=active;
+ fullButton.setAttribute('aria-pressed',String(active));
+ fullButton.textContent=active?'全画面を終了':'⛶ 全画面';
+ showTools(true);
+ if(active){
+  panelButton.after(pinButton);side.append(pinList,legend);side.scrollTop=0;
+ }else{
+  el('nodeActions').prepend(pinButton);el('focusNode').after(legend,pinList);
+  if(dialog.open)dialog.close();
+  if(placing)pinButton.click();
+  window.scrollTo(0,savedScroll)
+ }
+ fullButton.focus({preventScroll:true})
+}
+function leaveMap(){
+ if(nativeMap&&document.fullscreenElement===page)document.exitFullscreen().catch(()=>{});
+ nativeMap=false;setExpanded(false)
+}
+fullButton.onclick=async()=>{
+ if(expanded){leaveMap();return}
+ setExpanded(true);
+ if(document.fullscreenEnabled&&page.requestFullscreen&&!document.fullscreenElement){
+  try{await page.requestFullscreen();nativeMap=true;if(!expanded)leaveMap()}catch{/* The fixed viewport remains usable. */}
+ }
+};
+document.addEventListener('fullscreenchange',()=>{
+ if(nativeMap&&!document.fullscreenElement){nativeMap=false;setExpanded(false)}
+});
+document.addEventListener('keydown',e=>{
+ if(expanded&&e.key==='Escape'&&!dialog.open&&!document.fullscreenElement)leaveMap()
+});
+panelButton.onclick=()=>showTools(root.classList.contains('panelClosed'));
+markerText.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();el('saveMarker').click()}};
+dialog.onclose=()=>{
+ if(dialog.returnValue==='save'&&pendingPin&&markerText.value.trim()){
+  pins.push({...pendingPin,label:markerText.value.trim().slice(0,40)});save();
+  el('focusNode').textContent='マーカーを保存しました。'
+ }
+ pendingPin=null
+};
 const touch=new Map(),distance=()=>{let [a,b]=touch.values();return Math.hypot(a[0]-b[0],a[1]-b[1])};
 let origin,drag;
 surface.onpointerdown=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.button!==0)return;surface.setPointerCapture(e.pointerId);origin=point(e);touch.set(e.pointerId,origin);drag=touch.size>1};
@@ -233,6 +290,10 @@ surface.onpointerup=e=>{
  if(!touch.delete(e.pointerId)||drag)return;
  let [x,y]=point(e);
  if(placing){let [a,b]=world(x,y);if(a< -3247||a>4253||Math.abs(b)>3750){el('focusNode').textContent='枠内に設置してください';return}
+ if(expanded){
+  pendingPin={x:Math.round(a),y:Math.round(b)};pinButton.click();
+  markerText.value='拠点 '+(pins.length+1);dialog.returnValue='';dialog.showModal();markerText.select();return
+ }
  let label=prompt('マーカー名','拠点 '+(pins.length+1));el('pin').click();if(label?.trim()){pins.push({x:Math.round(a),y:Math.round(b),label:label.trim().slice(0,40)});save()}return}
  let i=hit(x,y);if(i<0)return;
  if(chosen.has(i))chosen.delete(i);else chosen.add(i);hover=i;update();info(i);el('coords').textContent=names[nodes[i][0]]+'・'+purity[nodes[i][1]]
