@@ -16,8 +16,9 @@ root.innerHTML=`<h2>資源マップ <small id="countNodes"></small></h2>
 <label>採掘クロック（%）<input type="number" min="1" max="250" value="100" step="any" id="speed"></label></div>
 <div class="totals" aria-live="polite"></div>
 <div class="tools"><button id="pin" aria-pressed="false">＋ マーカー設置</button><button id="resetNodes">選択を解除</button><strong id="chosen"></strong></div>
+<div class="nodeOptions"><label>アイコンサイズ<select id="nodeSize"><option value="0.82">小さめ</option><option value="1" selected>標準</option><option value="1.2">大きめ</option></select></label><label><input id="spaceNodes" type="checkbox" checked>密集したアイコンを少し離す</label></div>
 <div class="purityKey"><span><i></i>低純度</span><span><i></i>普通</span><span><i></i>高純度</span><span>✓ 選択中</span><b id="scaleReadout"></b></div>
-<div class="mapTip">数字は地点数、輪の色は純度です。数字をタップすると拡大します。</div>
+<div class="mapTip">アイコンの輪は純度を示します。密集地は拡大すると選びやすくなります。</div>
 <div class="viewport"><div id="world"><canvas id="land" aria-label="資源マップ。ノードをタップして採掘対象を選択"></canvas></div><div class="zoom"><button id="larger" aria-label="拡大">＋</button><button id="smaller" aria-label="縮小">−</button><button id="homeView">全体</button></div><output id="coords">X / Y（m）</output></div>
 <div class="credit">Map rendered by <a href="https://ficsit-atlas.com/" target="_blank" rel="noopener">FICSIT Atlas</a> · アイコンと詳細 <a href="https://satisfactory.th.gl/ja/" target="_blank" rel="noopener">TH.GL</a> · Satisfactory © Coffee Stain Studios <span id="loadStatus">地形を読み込み中…</span></div>
 <div id="focusNode" aria-live="polite">タップで選択・解除。ドラッグで移動、ホイール・ピンチで拡大。下のアイコンから資源の詳細を開けます。</div>
@@ -71,7 +72,7 @@ refresh=()=>{
 };
 function update(){
  visible=[];nodes.forEach(([t,p],i)=>{if((+kind.value===-1||+kind.value===t||(+kind.value===-2&&need[t]))&&(+grade.value===-1||+grade.value===p))visible.push(i)});
- lastScale=-1;if(!visible.includes(hover))hover=-1;
+ lastScale=-1;if(!visible.includes(hover)){hover=-1;el('coords').textContent='X / Y（m）'}
  el('countNodes').textContent=visible.length+' / '+nodes.length+' 地点';
  el('chosen').textContent=chosen.size+' 地点を選択中';
  let have=names.map(()=>0),ok=speed.value&&speed.validity.valid;
@@ -83,95 +84,90 @@ function update(){
 }
 const scale=()=>Math.min(w,h)*zoom/7500,X=x=>(x-cx)*scale()+w/2,Y=y=>(y-cy)*scale()+h/2;
 const world=(x,y)=>[cx+(x-w/2)/scale(),cy+(y-h/2)/scale()];
-// 画面上で重なる地点だけをまとめる。移動中もまとまりが変わらないようワールド座標で判定する。
 const gradeColors=['#ff6868','#ffdc54','#45edaa'];
-let marks=[],byId=new Map(),lastScale=-1,radius=6;
+let marks=[],lastScale=-1,radius=5,ring=1.5;
+const sizeControl=el('nodeSize');
+sizeControl.oninput=el('spaceNodes').onchange=()=>{lastScale=-1;hover=-1;draw()};
+// Separate symbols in screen pixels only. All coordinates, pins and rates use the original nodes.
 function layoutNodes(){
  const s=scale();
  if(lastScale===s)return;
  lastScale=s;
- const density=Math.max(1,s*7500/460);
- radius=Math.min(16,5.4+2.15*Math.log2(density));
- const separation=2*radius+9,grid=new Map();
- marks=[];byId.clear();
- for(const i of visible){
-  const [,p,,a,b]=nodes[i],u=Math.floor(a*s/separation),v=Math.floor(b*s/separation);
-  let best=null,dist=separation;
-  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
-   for(const g of grid.get((u+dx)+','+(v+dy))||[]){
-    const d=Math.hypot(a-g.a,b-g.b)*s;
-    if(d<dist){best=g;dist=d}
+ const span=s*7500;
+ radius=Math.min(16,Math.max(2.8,3.35+2.18*Math.log2(span/344)))*Number(sizeControl.value);
+ ring=Math.max(1.15,Math.min(2.8,radius*.31));
+ const gap=2*(radius+ring)+.65;
+ marks=visible.map(i=>{const [t,p,,a,b]=nodes[i];return {i,t,p,a,b,u:a*s,v:b*s}});
+ const ids=new Set(visible);
+ links.forEach((a,i)=>{if(!ids.has(i))a.hidden=true});
+ const ordered=marks.slice();
+ // A horizontal sweep avoids comparing distant points. Do not recalculate during panning.
+ for(let step=0;step<22&&el('spaceNodes').checked;step++){
+  ordered.sort((a,b)=>a.u-b.u);
+  let overlap=0;
+  for(let k=0;k<ordered.length;k++){
+   const a=ordered[k];
+   for(let j=k+1;j<ordered.length;j++){
+    const b=ordered[j],dx=b.u-a.u,dy=b.v-a.v;
+    if(dx>gap)break;
+    if(Math.abs(dy)>gap)continue;
+    const d=Math.sqrt(dx*dx+dy*dy);
+    if(d>=gap)continue;
+    overlap=Math.max(overlap,gap-d);
+    const push=(gap-d)*.52/(d||1),mx=d?dx*push:gap*.5,my=dy*push;
+    a.u-=mx;a.v-=my;b.u+=mx;b.v+=my
    }
   }
-  if(!best){
-   best={i,a,b,ids:[],counts:[0,0,0]};
-   marks.push(best);byId.set(i,best);
-   const key=u+','+v;
-   if(!grid.has(key))grid.set(key,[]);
-   grid.get(key).push(best)
+  for(const m of marks){
+   const du=m.u-m.a*s,dv=m.v-m.b*s,limit=gap*1.45;
+   const d=Math.sqrt(du*du+dv*dv);
+   if(d>limit){m.u=m.a*s+du*limit/d;m.v=m.b*s+dv*limit/d}
+   m.u=Math.max(-3247*s+gap*.55,Math.min(4253*s-gap*.55,m.u))
   }
-  best.ids.push(i);best.counts[p]++
+  if(overlap<.05)break
  }
- for(const g of marks)g.same=g.ids.every(j=>nodes[j][0]===nodes[g.i][0]);
- links.forEach((a,i)=>{if(!byId.get(i)?.same)a.hidden=true});
  el('scaleReadout').textContent=zoom.toFixed(1)+'×'
-}
-function focusGroup(g){
- const xs=g.ids.map(i=>nodes[i][3]),ys=g.ids.map(i=>nodes[i][4]);
- const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
- const factor=Math.min(w/Math.max(1,right-left),h/Math.max(1,bottom-top))*.62;
- zoom=Math.min(128,zoom*8,Math.max(zoom*2,factor*7500/Math.min(w,h)));
- hover=-1;move((left+right)/2,(top+bottom)/2);
- el('focusNode').textContent=g.ids.length+'地点を拡大しました。資源アイコンをタップして選択してください。'
 }
 function drawNodes(){
  layoutNodes();
- const r=radius;
- for(const g of marks){
-  const {i,ids,counts}=g,t=nodes[i][0],link=links[i],x=X(g.a),y=Y(g.b);
-  const group=ids.length>1,selected=ids.some(j=>chosen.has(j));
+ const r=radius,s=scale(),ox=w/2-cx*s,oy=h/2-cy*s;
+ for(const m of marks){
+  const {i,t,p}=m,link=links[i];
+  const x=m.x=m.u+ox,y=m.y=m.v+oy;
   const outside=x< -28||x>w+28||y< -28||y>h+28;
-  if(g.same)link.hidden=outside||!!images[t];
+  const hide=outside||!!images[t];
+  if(link.hidden!==hide)link.hidden=hide;
   if(outside)continue;
-  const rr=r+2;
-  ctx.beginPath();ctx.arc(x,y,rr+2,0,Math.PI*2);
-  ctx.fillStyle='#071321';ctx.fill();
-  let from=-Math.PI/2;
-  ctx.lineWidth=r<9?2.3:3;
-  for(let p=0;p<3;p++){
-   if(!counts[p])continue;
-   let end=from+Math.PI*2*counts[p]/ids.length;
-   ctx.beginPath();ctx.arc(x,y,rr,from,end);ctx.strokeStyle=gradeColors[p];ctx.stroke();from=end
+  if(!images[t]){
+   const transform='translate('+(x-12)+'px,'+(y-12)+'px) scale('+(r/12)+')';
+   if(m.transform!==transform){link.style.transform=transform;m.transform=transform}
   }
-  if(!g.same){
-   ctx.save();ctx.font='bold '+Math.round(Math.min(r*1.55,15))+'px system-ui';
-   ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';
-   ctx.fillText(ids.length,x,y,2*r+.5);ctx.restore()
-  }else{
-   if(images[t])ctx.drawImage(images[t],x-r,y-r,2*r,2*r);
-   else {link.dataset.count=ids.length;link.style.transform='translate('+(x-12)+'px,'+(y-12)+'px) scale('+(r/12)+')';}
-   if(group){
-    const bx=x+rr*.84,by=y+rr*.84;
-    ctx.save();ctx.beginPath();ctx.arc(bx,by,ids.length>9?7:5.8,0,Math.PI*2);
-    ctx.fillStyle='#091421';ctx.fill();ctx.strokeStyle='#cde0f2';ctx.lineWidth=1;ctx.stroke();
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 9px system-ui';ctx.fillStyle='#fff';
-    ctx.fillText(ids.length,bx,by);ctx.restore()
-   }else if(r>=11){
-    const p=nodes[i][1];
-    ctx.fillStyle='#071321';ctx.fillRect(x-8,y+r,16,7);
-    ctx.fillStyle=gradeColors[p];for(let k=0;k<=p;k++)ctx.fillRect(x-1-p*2+k*4,y+r+1,2,5)
-   }
+  ctx.beginPath();ctx.arc(x,y,r+ring+.55,0,Math.PI*2);
+  ctx.fillStyle='#06111d';ctx.fill();
+  ctx.beginPath();ctx.arc(x,y,r+ring/2,0,Math.PI*2);
+  ctx.strokeStyle=gradeColors[p];ctx.lineWidth=ring;ctx.stroke();
+  if(images[t])ctx.drawImage(images[t],x-r,y-r,2*r,2*r);
+  if(r>=11){
+   ctx.fillStyle='#071321';ctx.fillRect(x-7,y+r+1,14,6);
+   ctx.fillStyle=gradeColors[p];for(let k=0;k<=p;k++)ctx.fillRect(x-1-p*2+k*4,y+r+1,2,4)
   }
-  if(selected||hover===i){
-   ctx.beginPath();ctx.arc(x,y,rr+3,0,Math.PI*2);
-   ctx.strokeStyle='#08111f';ctx.lineWidth=3;ctx.stroke();
-   ctx.strokeStyle='white';ctx.lineWidth=selected?2:1;ctx.stroke();
-   if(selected){
-    const a=x+rr*.82,b=y-rr*.82;
-    ctx.beginPath();ctx.arc(a,b,5.8,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();
-    ctx.beginPath();ctx.moveTo(a-3,b);ctx.lineTo(a-1,b+2);ctx.lineTo(a+3,b-2);
-    ctx.lineWidth=2;ctx.strokeStyle='#0b2033';ctx.stroke()
-   }
+ }
+ for(const {i,x,y,a,b} of marks){
+  const selected=chosen.has(i);
+  if(!selected&&hover!==i)continue;
+  const rr=r+ring+1.5;
+  ctx.beginPath();ctx.arc(x,y,rr,0,Math.PI*2);
+  ctx.strokeStyle='#08111f';ctx.lineWidth=3;ctx.stroke();
+  ctx.strokeStyle='white';ctx.lineWidth=selected?2:1;ctx.stroke();
+  if(selected){
+   const u=x+rr*.77,v=y-rr*.77;
+   ctx.beginPath();ctx.arc(u,v,4.8,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();
+   ctx.beginPath();ctx.moveTo(u-2.7,v);ctx.lineTo(u-1,v+1.8);ctx.lineTo(u+2.7,v-2);
+   ctx.lineWidth=1.8;ctx.strokeStyle='#0b2033';ctx.stroke()
+  }
+  if((hover===i||selected)&&Math.hypot(X(a)-x,Y(b)-y)>rr){
+   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X(a),Y(b));ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke();
+   ctx.beginPath();ctx.arc(X(a),Y(b),2.5,0,Math.PI*2);ctx.fillStyle='white';ctx.fill()
   }
  }
 }
@@ -199,22 +195,18 @@ function draw(){
  ctx.lineWidth=3;ctx.strokeStyle='#081422';ctx.fillStyle='#ffcc73';ctx.strokeText('⚑ '+label,X(x),Y(y));ctx.fillText('⚑ '+label,X(x),Y(y))}
 }
 new ResizeObserver(()=>{w=canvas.clientWidth;h=canvas.clientHeight;let d=Math.min(devicePixelRatio,2);canvas.width=w*d;canvas.height=h*d;ctx.setTransform(d,0,0,d,0,0);draw()}).observe(canvas);
-function move(x,y){hover=-1;cx=Math.max(-3247,Math.min(4253,x));cy=Math.max(-3750,Math.min(3750,y));draw()}
+function move(x,y){hover=-1;el("coords").textContent="X / Y（m）";cx=Math.max(-3247,Math.min(4253,x));cy=Math.max(-3750,Math.min(3750,y));draw()}
 function magnify(f,x=w/2,y=h/2){let [a,b]=world(x,y);zoom=Math.min(128,Math.max(1,zoom*f));let [u,v]=world(x,y);move(cx+a-u,cy+b-v)}
 el('larger').onclick=()=>magnify(1.6);el('smaller').onclick=()=>magnify(1/1.6);el('homeView').onclick=()=>{zoom=1;move(503,0)};
-surface.onpointerleave=()=>{if(!touch.size&&hover!==-1){hover=-1;draw()}};
+surface.onpointerleave=()=>{if(!touch.size&&hover!==-1){hover=-1;el('coords').textContent='X / Y（m）';draw()}};
 surface.onwheel=e=>{e.preventDefault();magnify(e.deltaY>0?.81:1.23,...point(e))};
 function hit(x,y){
  let best=-1,d=Math.max(radius+5,matchMedia('(pointer:coarse)').matches?20:12);
- for(const g of marks){const s=Math.hypot(X(g.a)-x,Y(g.b)-y);if(s<d){d=s;best=g.i}}
+ for(const g of marks){const s=Math.hypot(g.x-x,g.y-y);if(s<d){d=s;best=g.i}}
  return best
 }
 function info(i){
  if(i<0)return;
- const g=byId.get(i);
- if(g?.ids.length>1){
-  el('focusNode').textContent=g.ids.length+'地点 ｜ '+g.counts.map((v,p)=>v?purity[p]+' '+v:'').filter(Boolean).join(' ・ ')+' ｜ タップで拡大';return
- }
  let [t,p,well,x,y,z]=nodes[i];
  el('focusNode').textContent=(chosen.has(i)?'✓ ':'')+names[t]+' ・ '+purity[p]+(well?'（資源井）':'')+' ｜ X '+x+'  Y '+y+'  Z '+z+' m'+(speed.value&&speed.validity.valid?' ｜ '+fmt(rate(nodes[i]))+' '+unit(t)+'/分':'')
 }
@@ -230,7 +222,7 @@ surface.onpointerdown=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.button!==0)retu
 surface.onpointermove=e=>{
  let [x,y]=point(e),[a,b]=world(x,y);el('coords').textContent='X '+Math.round(a)+'  Y '+Math.round(b)+' m';
  let old=touch.get(e.pointerId);
- if(!old){const i=placing?-1:hit(x,y);if(hover!==i){hover=i;info(i);draw()}return}
+ if(!old){const i=placing?-1:hit(x,y);if(i>=0)el('coords').textContent=names[nodes[i][0]]+'・'+purity[nodes[i][1]];if(hover!==i){hover=i;info(i);draw()}return}
  if(Math.hypot(origin[0]-x,origin[1]-y)>5)drag=true;
  let d=touch.size===2?distance():0;touch.set(e.pointerId,[x,y]);
  if(d){let [u,v]=touch.values();magnify(distance()/d,(u[0]+v[0])/2,(u[1]+v[1])/2)}
@@ -243,8 +235,7 @@ surface.onpointerup=e=>{
  if(placing){let [a,b]=world(x,y);if(a< -3247||a>4253||Math.abs(b)>3750){el('focusNode').textContent='枠内に設置してください';return}
  let label=prompt('マーカー名','拠点 '+(pins.length+1));el('pin').click();if(label?.trim()){pins.push({x:Math.round(a),y:Math.round(b),label:label.trim().slice(0,40)});save()}return}
  let i=hit(x,y);if(i<0)return;
- const g=byId.get(i);if(g.ids.length>1){focusGroup(g);return}
- if(chosen.has(i))chosen.delete(i);else chosen.add(i);update();hover=i;info(i)
+ if(chosen.has(i))chosen.delete(i);else chosen.add(i);hover=i;update();info(i);el('coords').textContent=names[nodes[i][0]]+'・'+purity[nodes[i][1]]
 };
 el('resetNodes').onclick=()=>{chosen.clear();hover=-1;el('focusNode').textContent='選択を解除しました';update()};
 for(let field of [kind,grade,speed,el('miner')])field.oninput=()=>{update();info(hover)};
