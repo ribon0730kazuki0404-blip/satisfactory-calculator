@@ -42,3 +42,19 @@ header a,#atlas a{color:#ffc574}
 #atlas .zoom{z-index:3}
 #atlas output{z-index:3}
 #world .mapItem[hidden]{display:none}
+
+#atlas .purityKey{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;font-size:13px;font-weight:600}
+#atlas .purityKey span{display:inline-flex;align-items:center;white-space:nowrap}
+#atlas .purityKey i{box-sizing:border-box;width:13px;height:13px;margin-right:5px;border:3px solid #ff6868;background:#071321}
+#atlas .purityKey span:nth-child(2) i{border-color:#ffdc54}
+#atlas .purityKey span:nth-child(3) i{border-color:#45edaa}
+#atlas #scaleReadout{margin-left:auto;color:#b9cee3;font-variant-numeric:tabular-nums}
+#atlas .mapTip{margin:5px 0 10px;color:#b7cce0;font-size:12px}
+#world .mapItem:has([data-thgl-icon]){background:#101f30}
+@media(max-width:520px){#atlas .purityKey{font-size:12px;gap:7px}#atlas .purityKey i{margin-right:3px;width:11px;height:11px}}
+
+@media(max-width:650px){
+ #atlas .zoom{display:flex;position:static;justify-content:center;gap:8px}
+ #atlas .zoom button{min-width:54px}
+ #atlas output{bottom:53px}
+}
