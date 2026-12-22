@@ -96,10 +96,41 @@ function calculate(){
  try{expand(name,qty,0,selected||null)}catch(e){$('results').innerHTML=`<div class="error">計算エラー：${esc(e.message)}</div>`;return}
  last={raw,totals,machines,tree,edges,productionOrder,qty,clock};render(last);window.dispatchEvent(new CustomEvent('plan',{detail:last}));
 }
+// Steam 1.2.6 CommunityResources/Docs/ja.json の mCachedStackSize。SS_FLUID は対象外。
+const stackSizes=new Map();
+for(const [size,names] of Object.entries({
+ 0:["アルミナ溶液","イオン燃料","ターボ燃料","ダークマターの残留物","ロケット燃料","励起フォトニック物質","原油","廃重油","水","液体バイオ燃料","溶解シリカ","燃料","硝酸","硫酸","窒素ガス"],
+ 1:["FICSMAS データカートリッジ 第 14 日","FICSMAS データカートリッジ 第 4 日","FICSMAS データカートリッジ 第 8 日","FICSMAS データカートリッジ 第1日"],
+ 50:["AI拡張サーバー","FICSMAS リース","FICSMAS ワンダースター","FICSONIUM燃料棒","NobeliskCluster","NobeliskExplosive","NobeliskGas","NobeliskNuke","NobeliskShockwave","ウラン燃料棒","エイリアンのDNAカプセル","ガスフィルター","コンピューター","シンギュラリティセル","スティンガーの遺骸","スピッターの遺骸","スマート・プレート","スーパーコンピューター","ターボ・モーター","ハッチャーの遺骸","プルトニウム燃料棒","ヘビー・モジュラー・フレーム","ホッグの遺骸","マーサー・スフィア","モジュラーエンジン","モジュラー・フレーム","モーター","ヨウ素充填フィルター","圧力変換キューブ","多目的フレームワーク","弾道ワープドライブ","核パスタ","溶融モジュラー・フレーム","無線制御ユニット","熱推進型ロケット","生化学スカルプター","異星のパワーマトリックス","磁界発生装置","紫のパワー・スラッグ","組立指揮システム","自動ワイヤー","自律制御ユニット","青のパワー・スラッグ","黄のパワー・スラッグ"],
+ 100:["AIリミッター","CrystalShard","FICSITEのインゴット","FICSMAS オーナメント一式","FICSMAS リボン","FICSONIUM","Fireworks Projectile 01","Fireworks Projectile 02","Fireworks Projectile 03","Rebar Explosive","Rebar Spreadshot","Rebar Stunshot","SAM","SAM 変動機","SnowballProjectile","SpikedRebar","アルミのインゴット","ウラン","エイリアンのタンパク質","カテリウムのインゴット","カテリウム鉱石","キャンディケイン","コンクリート被覆型鋼梁","ニューラル量子プロセッサー","ヒートシンク","プルトニウム・ペレット","ボーキサイト","ローター","冷却システム","包装済みアルミナ溶液","包装済みイオン燃料","包装済みロケット燃料","包装済み原油","包装済み廃重油","包装済み水","包装済み液体バイオ燃料","包装済み燃料","包装済み硫酸","包装済み窒素ガス","固定子","圧縮石炭","容器入りターボ燃料","容器入り硝酸","布地","強化鉄板","未加工石英","水晶発振器","活性SAM","無煙火薬","石灰岩","石炭","硫黄","空の容器","空の液体タンク","重ね合わせ発振器","鉄の FICSMAS オーナメント","鉄のインゴット","鉄鉱石","銅の FICSMAS オーナメント","銅のインゴット","銅鉱石","鋼鉄のインゴット","電磁制御棒","高速コネクター"],
+ 200:["FICSITEの三角板","FICSMAS ギフト","アルクラッド・アルミシート","アルミ筐体","ケーブル","ゴム","シリカ","ダイヤモンド","ダークマターの結晶","バイオマス","バッテリー","プラスチック","合成樹脂","回路基板","固体バイオ燃料","時の結晶","木","石油コークス","石英結晶","菌糸","被覆型ウラン・セル","被覆型プルトニウム・セル","赤い FICSMAS オーナメント","鉄のロッド","鉄板","銅板","鋼梁","鋼管","青いFICSMASオーナメント","黒色火薬"],
+ 500:["CartridgeChaos","CartridgeSmartProjectile","CartridgeStandard","FICSMAS 本物の雪","FICSMAS 枝木","アルミのスクラップ","ウラン廃棄物","クイックワイヤー","コンクリート","ネジ","プルトニウム廃棄物","ワイヤー","葉","銅粉","非核分裂性ウラン"]
+}))for(const name of names)stackSizes.set(name,Number(size));
+
+function stackInfo(name,qty){
+ const size=stackSizes.get(name);
+ if(!size||!Number.isFinite(qty)||qty<0)return null;
+ const units=Math.round(qty*1000)/1000;
+ const full=Math.floor(units/size),rest=units-full*size;
+ const ratio=qty/size;
+ const rate=ratio>0&&ratio<0.001?'0.001 未満':fmt(ratio);
+ const parts=full===0?rate+' スタック':rest>0?fmt(full)+'スタック＋'+fmt(rest)+'個':fmt(full)+'スタック';
+ return {size,rate,parts};
+}
+function stackLine(name,qty){
+ const s=stackInfo(name,qty);
+ if(!s)return stackSizes.get(name)===0?'<span class="stack-note">液体・気体は換算対象外</span>':'';
+ return '<span class="stack-note">'+s.rate+' スタック/分</span><span class="stack-detail">1スタック＝'+s.size+'個</span>';
+}
+function materialQty(name,qty){
+ const s=stackInfo(name,qty);
+ const base=fmt(qty)+' 個/分';
+ return base+(s?'\n'+s.parts+'（1分間）\n1スタック＝'+s.size+'個':stackSizes.get(name)===0?'\nスタック対象外':'');
+}
 function render(x){
  const raw=Object.entries(x.raw);
  const mids=x.productionOrder.map(n=>[n,(x.raw[n]||0)+(x.totals[n]||0)]);
- const html=`<div class="statgrid"><div class="stat"><small>目標生産速度</small><strong>${fmt(x.qty)} 個/分</strong></div><div class="stat"><small>原材料の種類</small><strong>${raw.length}</strong></div><div class="stat"><small>製造設備の種類</small><strong>${Object.keys(x.machines).length}</strong></div></div>
+ const html=`<div class="statgrid"><div class="stat"><small>目標生産速度</small><strong>${fmt(x.qty)} 個/分</strong>${stackLine(x.tree[0]?.item,x.qty)}</div><div class="stat"><small>原材料の種類</small><strong>${raw.length}</strong></div><div class="stat"><small>製造設備の種類</small><strong>${Object.keys(x.machines).length}</strong></div></div>
  <div class="tabs" id="resultTabs">
   <button type="button" class="tab active" data-tab="materials">必要素材</button>
   <button type="button" class="tab" data-tab="machines">製造設備</button>
@@ -126,9 +157,9 @@ function render(x){
   });
  });
 }
-function materials(raw,mid){return `<h3>必要素材・製造順（鉱石から完成品まで）</h3>${table(['順番','区分','アイテム','必要数量'],mid.map(([n,v],i)=>[i+1,(raw.some(([r])=>r===n)?'採掘・採取':'製造'),n,fmt(v)+' 個/分']))}`}
+function materials(raw,mid){return `<h3>必要素材・製造順（鉱石から完成品まで）</h3><div class="material-stacks">${table(['順番','区分','アイテム','必要数量'],mid.map(([n,v],i)=>[i+1,(raw.some(([r])=>r===n)?'採掘・採取':'製造'),n,materialQty(n,v)]))}</div>`}
 function machineTable(m){return table(['製造設備','必要台数（理論値）','設置目安'],Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0],'ja')).map(([n,v])=>[n,fmt(v),Math.ceil(v-1e-10)+' 台']))}
-function processTree(t){return '<div>'+t.map(x=>`<div class="process" style="margin-left:${Math.min(x.depth,8)*8}px"><b>${esc(x.item)}</b> — ${fmt(x.n)} 個/分 ${x.raw?'<span class="tag">原材料</span>':`<span class="tag">${esc(x.recipe.machine)}</span><div class="hint">${esc(x.recipe.name)}${x.recipe.alternate?'【代替レシピ】':''}：${fmt(x.cycles)} サイクル</div>`}</div>`).join('')+'</div>'}
+function processTree(t){return '<div>'+t.map(x=>`<div class="process" style="margin-left:${Math.min(x.depth,8)*8}px"><b>${esc(x.item)}</b> — ${fmt(x.n)} 個/分 ${stackLine(x.item,x.n)} ${x.raw?'<span class="tag">原材料</span>':`<span class="tag">${esc(x.recipe.machine)}</span><div class="hint">${esc(x.recipe.name)}${x.recipe.alternate?'【代替レシピ】':''}：${fmt(x.cycles)} サイクル</div>`}</div>`).join('')+'</div>'}
 // アイテム名からゲーム内アイコンのクラスIDを引けるようにする。
 const itemIconIds=new Map();
 function buildItemIconMap(db){
@@ -180,7 +211,7 @@ function flowChart(x){
  const maxDepth=Math.max(...nodes.map(n=>n.depth),0);
  const layers=Array.from({length:maxDepth+1},()=>[]);
  nodes.forEach(n=>layers[maxDepth-n.depth].push(n));
- const nodeW=190,nodeH=138,gapX=82,gapY=26,pad=28;
+ const nodeW=200,nodeH=226,gapX=62,gapY=22,pad=28;
  const maxRows=Math.max(...layers.map(a=>a.length),1);
  const width=pad*2+layers.length*nodeW+(layers.length-1)*gapX;
  const height=pad*2+maxRows*(nodeH+gapY);
@@ -197,8 +228,9 @@ function flowChart(x){
  const cards=nodes.map(n=>{
   const p=coords[n.id],idx=occurrence[n.id],total=counts[n.item];
   const repeated=total>1?`<div class="flow-stage">使用箇所 ${idx} / ${total}</div>`:'';
+  const st=stackInfo(n.item,n.n);
   const stage=n.raw?'採掘・採取':(n.recipe?esc(n.recipe.machine):'製造');
-  return `<div class="flow-node" data-node-id="${n.id}" style="left:${p.x}px;top:${p.y}px"><div class="flow-icon">${flowIconMarkup(n.item)}</div><div class="flow-name">${esc(n.item)}</div><div class="flow-qty">${fmt(n.n)} 個/分</div><div class="flow-stage">${stage}</div>${repeated}</div>`;
+  return `<div class="flow-node" data-node-id="${n.id}" style="left:${p.x}px;top:${p.y}px"><div class="flow-icon">${flowIconMarkup(n.item)}</div><div class="flow-name">${esc(n.item)}</div><div class="flow-qty">${fmt(n.n)} 個/分</div>${stackLine(n.item,n.n)}${st&&n.n>=st.size&&Math.round(n.n*1000)%(st.size*1000)?`<div class="stack-parts">${st.parts}</div>`:''}<div class="flow-stage">${stage}</div>${repeated}</div>`;
  }).join('');
  return `<div class="flow-legend"><span>⛏️ 原材料</span><span>📦 中間素材・製品</span><span>→ 製造の流れ</span></div><p class="hint">同じ素材が複数の製造工程で使われる場合、工程ごとに別カードで表示します。各カードの数量はその工程だけで消費する量です。</p><div class="flow-scroll"><div class="flow-canvas" style="width:${width}px;height:${height}px"><svg class="flow-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${paths}</svg>${cards}</div></div>`;
 }
